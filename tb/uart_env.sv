@@ -21,7 +21,7 @@ class uart_env extends uvm_env;
     serial_agent                 serial_agt;
     uart_virtual_seqr            v_sqr;
     uart_scoreboard              scrb;
-    uart_coverage                cov;
+    //uart_coverage                cov;
     uvm_reg_predictor #(wb_item) reg_predictor_0;
     uvm_reg_predictor #(wb_item) reg_predictor_1;
     wb_ral_bridge                bridge;
@@ -62,7 +62,7 @@ class uart_env extends uvm_env;
         mod_agt          = mod_agent::type_id::create("mod_agt", this);
         serial_agt       = serial_agent::type_id::create("serial_agt", this);
         v_sqr            = uart_virtual_seqr::type_id::create("v_sqr", this);
-        cov              = uart_coverage::type_id::create("cov", this);
+        //cov              = uart_coverage::type_id::create("cov", this);
         reg_predictor_0  = uvm_reg_predictor #(wb_item)::type_id::create("pred_dlab0", this);
         reg_predictor_1  = uvm_reg_predictor #(wb_item)::type_id::create("pred_dlab1", this);
         scrb             = uart_scoreboard::type_id::create("scrb", this);
@@ -74,8 +74,9 @@ class uart_env extends uvm_env;
         reg_adapter = uart_reg_adapter::type_id::create("reg_adapter");
 
         reg_model.build();
+        reg_model.set_hdl_path_root("top_tb.dut", "RTL");
         reg_model.reset();
-        reg_model.set_test_exclusions();
+        //reg_model.set_test_exclusions();
 
         reg_adapter.cfg = env_cfg.wb_cfg;
     endfunction
@@ -120,8 +121,23 @@ class uart_env extends uvm_env;
       bridge.ap_dlab0.connect(reg_predictor_0.bus_in);
       bridge.ap_dlab1.connect(reg_predictor_1.bus_in);
 
-    //Cobertura 
+        //Cobertura 
+    endfunction
+  
+    // ===== Fase "start of simulation" de UVM =====
+    function void start_of_simulation_phase(uvm_phase phase);
+        uvm_hdl_path_concat paths[$];
+        super.start_of_simulation_phase(phase);
 
+        reg_model.dbg2.get_full_hdl_path(paths, "RTL");
+
+        foreach (paths[i]) begin
+            foreach (paths[i].slices[j]) begin
+                if (!uvm_hdl_check_path(paths[i].slices[j].path))begin
+                    `uvm_fatal("HDL_PATH", $sformatf("Ruta backdoor inexistente: %s", paths[i].slices[j].path))
+                end
+            end
+        end
     endfunction
 endclass : uart_env
 
