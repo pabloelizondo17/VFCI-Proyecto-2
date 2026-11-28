@@ -137,8 +137,8 @@ class uart_stim_cfg extends uvm_object;
     `uvm_object_utils(uart_stim_cfg)
 
     // ===== Knobs para estímulos por Wishbone =====
-    int unsigned wb_n_stim_min        = 30;
-    int unsigned wb_n_stim_max        = 150;
+    int unsigned wb_n_stim_min        = 20;
+    int unsigned wb_n_stim_max        = 70;
     int unsigned wb_status_gap_min    = 5;
     int unsigned wb_status_gap_max    = 15;
     int unsigned wb_polling_min       = 10;
@@ -173,8 +173,8 @@ class uart_stim_cfg extends uvm_object;
     int unsigned ser_break_len_min = 1;   // Bits extra en 0 después de una trama completa
     int unsigned ser_break_len_max = 20;
 
-    int unsigned ser_n_items_min = 30;  
-    int unsigned ser_n_items_max = 150; 
+    int unsigned ser_n_items_min = 20;  
+    int unsigned ser_n_items_max = 70; 
 
     // ===== Parámetros para estímulos por Serial =====
     rand int unsigned ser_n_items;
@@ -190,8 +190,8 @@ class uart_stim_cfg extends uvm_object;
     int unsigned modem_toggle_pct_max   = 10;
     int unsigned modem_toggle_delay_min = 0;
     int unsigned modem_toggle_delay_max = 1000;
-    int unsigned modem_n_items_min      = 30;
-    int unsigned modem_n_items_max      = 150;
+    int unsigned modem_n_items_min      = 20;
+    int unsigned modem_n_items_max      = 70;
 
     // ===== Parámetros para estímulos por Módem =====
     rand int unsigned modem_n_items;

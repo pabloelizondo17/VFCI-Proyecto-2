@@ -107,6 +107,7 @@ class uart_base_vseq extends uvm_sequence;
     // ===== Proceso de reset del DUT =====
     task reset_DUT();
         wb_item wb_rst_item = wb_item::type_id::create("wb_rst_item");
+        `uvm_info("VSEQ", "Aplicando reset al DUT...", UVM_LOW)
         
         start_item(wb_rst_item, -1, p_sequencer.wb_seqr_0);
             if (!wb_rst_item.randomize() with {kind  == WB_RESET; delay == 0;}) begin
@@ -126,6 +127,8 @@ class uart_base_vseq extends uvm_sequence;
     //  5. Definir IER, FCR y MCR
     // ------------------------------------
     task config_DUT(uart_dut_cfg cfg);
+        `uvm_info("VSEQ", "Configurando el DUT...", UVM_LOW)
+
         w_reg(ral.lcr, cfg.lcr_value(1));
         
         w_reg(ral.dl2, cfg.dl2_reg, ral.map_dlab1);
@@ -135,6 +138,8 @@ class uart_base_vseq extends uvm_sequence;
         w_reg(ral.fcr, cfg.fcr_value());
         w_reg(ral.mcr, cfg.mcr_value());
         w_reg(ral.ier, cfg.ier_value());
+      
+        env_cfg.serial_cfg.set_line(cfg.lcr_value(0), cfg.divisor_latch);
     endtask
 
     // ===== Porcentaje de cambio en el bit (Modem) ===== 
@@ -157,6 +162,8 @@ class uart_base_vseq extends uvm_sequence;
         longint unsigned waited = 0;
         longint unsigned lim    = 2 * byte_cycles() + 1000;
         int unsigned     gap;
+
+        `uvm_info("VSEQ", "Drenando TX...", UVM_LOW)
 
         forever begin
             r_reg(ral.dbg2, dbg2_value);
@@ -194,6 +201,8 @@ class uart_base_vseq extends uvm_sequence;
                                 + stim_cfg.wb_polling_max + 1000;
         int unsigned     gap;
 
+        `uvm_info("VSEQ", "Drenando RX...", UVM_LOW)
+
         wait_cycles(4); // último carácter: de la línea a la FIFO
 
         forever begin
@@ -217,6 +226,42 @@ class uart_base_vseq extends uvm_sequence;
             waited += gap;
         end
     endtask
+
+    // ===== Espera espacio en un FIFO (contador < profundidad) =====
+    task wait_fifo_space(uvm_reg_field cnt_fld, string name, longint unsigned lim);
+        uvm_status_e     status;
+        uvm_reg_data_t   cnt;
+        longint unsigned waited = 0;
+        int unsigned     gap;
+
+        //if (stim_cfg.overrun_en) return;
+
+        forever begin
+            cnt_fld.peek(status, cnt);
+            if (cnt < 10) break;
+
+            if (waited > lim) begin
+                `uvm_error("VSEQ", $sformatf("%s lleno sin liberarse (cnt=%0d).", name, cnt))
+                break;
+            end
+
+            gap = poll_gap();
+            wait_cycles(gap);
+            waited += gap;
+        end
+    endtask
+
+    // ===== Espacio en el FIFO de transmisión (THR) =====
+    task wait_tx_space();
+        wait_fifo_space(ral.dbg2.tf_count, "FIFO TX", 2 * byte_cycles() + 1000);
+    endtask
+
+    // ===== Espacio en el FIFO de recepción =====
+    task wait_rx_space();
+        wait_fifo_space(ral.dbg2.rf_count, "FIFO RX",
+                        6 * byte_cycles() + stim_cfg.sw_service_delay_max
+                        + stim_cfg.wb_polling_max + 1000);
+    endtask
 endclass : uart_base_vseq
 
 
@@ -233,12 +278,15 @@ class uart_wb_traffic_vseq extends uart_base_vseq;
 
     // ===== Body de la secuencia =====
     task body();
+        `uvm_info("VSEQ", "Tráfico wishbone iniciado hacia THR...", UVM_LOW)
+
         repeat(stim_cfg.wb_n_stim) begin
 
             if (!ral.thr.randomize()) begin
                 `uvm_fatal("THR", "Aleatorización de THR falló.")
             end
 
+            wait_tx_space();
             w_reg(ral.thr, ral.thr.get(), ral.map_dlab0);
         end
     endtask
@@ -261,8 +309,14 @@ class uart_serial_traffic_vseq extends uart_base_vseq #();
         int unsigned mag;
         int          sign_mult;
 
+        `uvm_info("VSEQ", "Tráfico serial iniciado...", UVM_LOW)
+
+
+
         repeat (stim_cfg.ser_n_items) begin
             serial_seq_item ser_item = serial_seq_item::type_id::create("ser_item");
+
+            wait_rx_space();
 
             start_item(ser_item, -1, p_sequencer.serial_seqr_0);
                 ser_item.data = $urandom;
@@ -320,6 +374,8 @@ class uart_modem_traffic_vseq extends uart_base_vseq;
     task body();
         bit [3 : 0] toggle;
 
+        `uvm_info("VSEQ", "Tráfico módem iniciado...", UVM_LOW)
+
         repeat (stim_cfg.modem_n_items) begin
             mod_seq_item req    = mod_seq_item::type_id::create("req");
                          toggle = pick_toggles();
@@ -361,6 +417,8 @@ class uart_status_vseq extends uart_base_vseq;
     task body();
         uvm_reg_data_t reg_value;
 
+        `uvm_info("VSEQ", "Sondeo de de registros de estado iniciado...", UVM_LOW)
+
         while (!stop) begin
             wait_cycles($urandom_range(stim_cfg.wb_status_gap_max, stim_cfg.wb_status_gap_min));
 
@@ -374,6 +432,8 @@ class uart_status_vseq extends uart_base_vseq;
                 3:  r_reg(ral.sr, reg_value);
             endcase
         end
+
+        `uvm_info("VSEQ", "Sondeo de de registros de estado finalizado.", UVM_LOW)
     endtask
 endclass : uart_status_vseq
 
@@ -397,11 +457,15 @@ class uart_polling_vseq extends uart_base_vseq;
     task body();
         uvm_reg_data_t reg_value;
 
+        `uvm_info("VSEQ", "Polling iniciado...", UVM_LOW)
+
         while (!stop) begin
             wait_cycles($urandom_range(stim_cfg.wb_polling_max, stim_cfg.wb_polling_min));
 
             r_reg(ral.rbr, reg_value);
         end
+
+        `uvm_info("VSEQ", "Polling finalizado.", UVM_LOW)
     endtask
 endclass : uart_polling_vseq
 
@@ -427,6 +491,8 @@ class uart_int_attend_vseq extends uart_base_vseq;
         uvm_reg_data_t iir_value, reg_value;
         mod_intr_item  intr_item;
         int unsigned   n;
+
+        `uvm_info("VSEQ", "Atención de interrupciones iniciada...", UVM_LOW)
 
         while (!stop) begin
             fork begin
@@ -471,6 +537,8 @@ class uart_int_attend_vseq extends uart_base_vseq;
                 end
             end
         end
+
+        `uvm_info("VSEQ", "Atención de interrupciones finalizada.", UVM_LOW)
     endtask
 endclass : uart_int_attend_vseq
 
@@ -497,7 +565,11 @@ class uart_main_vseq extends uart_base_vseq;
         uart_polling_vseq        polling_seq        = uart_polling_vseq::type_id::create("polling");
         uart_int_attend_vseq     int_attend_seq     = uart_int_attend_vseq::type_id::create("int_attend");
 
-        if(!dut_cfg.randomize()) begin   // <= Aleatoriza la configuración del DUT
+        if(!stim_cfg.randomize()) begin   // <= Aleatoriza la configuración de estimulos
+            `uvm_fatal("RAND", "No fue posible aleatorizar la configuración de estimulos.")
+        end
+
+        if(!dut_cfg.randomize()) begin    // <= Aleatoriza la configuración del DUT
             `uvm_fatal("RAND", "No fue posible aleatorizar la configuración del DUT.")
         end
 
