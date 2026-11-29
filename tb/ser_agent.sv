@@ -108,8 +108,8 @@ class serial_driver extends uvm_driver #(serial_seq_item);
       return;
     end
 
-    //De dos ciclos a medio bit
-    width = t_clk * $urandom_range(max(8*dl_ef - 3, dl_ef + 2), dl_ef + 2);
+    //De dos ciclos a 1/4 de bit
+    width = t_clk * $urandom_range(4*dl_ef, 2);
 
     poner(1'b0, width); //El pulso falso
 

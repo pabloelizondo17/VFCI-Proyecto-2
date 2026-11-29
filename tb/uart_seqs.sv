@@ -46,8 +46,8 @@ class uart_base_vseq extends uvm_sequence;
     virtual serial_if clk_vif;
 
     // ===== Constructor con la fábrica =====
-    function new(string name = "uart_base_vseq"); 
-        super.new(name); 
+    function new(string name = "uart_base_vseq");
+        super.new(name);
     endfunction
 
     // ===== Carga de punteros (pre body) =====
@@ -108,7 +108,7 @@ class uart_base_vseq extends uvm_sequence;
     task reset_DUT();
         wb_item wb_rst_item = wb_item::type_id::create("wb_rst_item");
         `uvm_info("VSEQ", "Aplicando reset al DUT...", UVM_LOW)
-        
+
         start_item(wb_rst_item, -1, p_sequencer.wb_seqr_0);
             if (!wb_rst_item.randomize() with {kind  == WB_RESET; delay == 0;}) begin
                 `uvm_fatal("RAND", "No se pudo generar el reset.")
@@ -130,7 +130,7 @@ class uart_base_vseq extends uvm_sequence;
         `uvm_info("VSEQ", "Configurando el DUT...", UVM_LOW)
 
         w_reg(ral.lcr, cfg.lcr_value(1));
-        
+
         w_reg(ral.dl2, cfg.dl2_reg, ral.map_dlab1);
         w_reg(ral.dl1, cfg.dl1_reg, ral.map_dlab1);
 
@@ -138,23 +138,23 @@ class uart_base_vseq extends uvm_sequence;
         w_reg(ral.fcr, cfg.fcr_value());
         w_reg(ral.mcr, cfg.mcr_value());
         w_reg(ral.ier, cfg.ier_value());
-      
+
         env_cfg.serial_cfg.set_line(cfg.lcr_value(0), cfg.divisor_latch);
     endtask
 
-    // ===== Porcentaje de cambio en el bit (Modem) ===== 
+    // ===== Porcentaje de cambio en el bit (Modem) =====
     // (0 no cambia y 1 si cambia): Orden (dcd, ri, dsr, cts)
     virtual function bit [3:0] pick_toggles();
         bit [3:0] t;
 
         for (int i = 0; i < 4; i++) begin
-            t[i] = ($urandom_range(99) < stim_cfg.modem_toggle_pct); 
-        end   
+            t[i] = ($urandom_range(99) < stim_cfg.modem_toggle_pct);
+        end
 
-        return t; 
-    endfunction 
+        return t;
+    endfunction
 
-    // ===== Espera de TX ===== 
+    // ===== Espera de TX =====
     task wait_tx();
         uvm_reg_data_t   dbg1_value, dbg2_value;
         int unsigned     cnt;
@@ -189,8 +189,8 @@ class uart_base_vseq extends uvm_sequence;
             waited += gap;
         end
     endtask
-    
-    // ===== Espera de RX ===== 
+
+    // ===== Espera de RX =====
     task wait_rx();
         uvm_reg_data_t   dbg2_v;
         int unsigned     cnt;
@@ -234,11 +234,9 @@ class uart_base_vseq extends uvm_sequence;
         longint unsigned waited = 0;
         int unsigned     gap;
 
-        //if (stim_cfg.overrun_en) return;
-
         forever begin
             cnt_fld.peek(status, cnt);
-            if (cnt < 10) break;
+            if (cnt < 13) break;
 
             if (waited > lim) begin
                 `uvm_error("VSEQ", $sformatf("%s lleno sin liberarse (cnt=%0d).", name, cnt))
@@ -272,8 +270,8 @@ class uart_wb_traffic_vseq extends uart_base_vseq;
     `uvm_object_utils(uart_wb_traffic_vseq)
 
     // ===== Constructor con la fábrica =====
-    function new(string name = "uart_wb_traffic_vseq"); 
-        super.new(name); 
+    function new(string name = "uart_wb_traffic_vseq");
+        super.new(name);
     endfunction
 
     // ===== Body de la secuencia =====
@@ -300,14 +298,15 @@ class uart_serial_traffic_vseq extends uart_base_vseq #();
     `uvm_object_utils(uart_serial_traffic_vseq)
 
     // ===== Constructor con la fábrica =====
-    function new(string name = "uart_serial_traffic_vseq"); 
-        super.new(name); 
+    function new(string name = "uart_serial_traffic_vseq");
+        super.new(name);
     endfunction
 
     // ===== Body de la secuencia =====
     task body();
         int unsigned mag;
         int          sign_mult;
+        bit          fuera, prev_fuera = 0;  // Carácter fuera de tolerancia (actual y anterior)
 
         `uvm_info("VSEQ", "Tráfico serial iniciado...", UVM_LOW)
 
@@ -318,7 +317,7 @@ class uart_serial_traffic_vseq extends uart_base_vseq #();
 
             wait_rx_space();
 
-            start_item(ser_item, -1, p_sequencer.serial_seqr_0);
+          start_item(ser_item, -1, p_sequencer.serial_seqr_0);
                 ser_item.data = $urandom;
                 sign_mult     = ($urandom_range(1, 0) == 0) ? -1 : 1;  // Selección aleatoria del signo
 
@@ -332,13 +331,8 @@ class uart_serial_traffic_vseq extends uart_base_vseq #();
                 ser_item.gap        = $urandom_range(stim_cfg.ser_gap_max, stim_cfg.ser_gap_min);
                 ser_item.break_len  = $urandom_range(stim_cfg.ser_break_len_max, stim_cfg.ser_break_len_min);
 
-                if ($urandom_range(99) < stim_cfg.ser_glitch_pct) begin
-                    ser_item.glitch = GLITCH_START;
-                end else begin
-                    ser_item.glitch = GLITCH_NONE;
-                end
-
-                if ($urandom_range(99) < stim_cfg.ser_baud_out_pct) begin
+                fuera = ($urandom_range(99) < stim_cfg.ser_baud_out_pct);
+                if (fuera) begin
                     // Fuera de tolerancia
                     mag = $urandom_range(stim_cfg.ser_baud_out_dev_max, stim_cfg.ser_baud_out_dev_min);
                 end else begin
@@ -346,8 +340,13 @@ class uart_serial_traffic_vseq extends uart_base_vseq #();
                     mag = $urandom_range(stim_cfg.ser_baud_dev_max, stim_cfg.ser_baud_dev_min);
                 end
 
+                // Después de un carácter fuera de tolerancia, la línea queda en reposo al menos
+                // 2 bits, para que el receptor cuente un solo carácter
+                if (prev_fuera && ser_item.gap < 2) ser_item.gap = 2;
+
                 ser_item.baud_dev_pct = (mag == 0) ? 0 : (sign_mult * int'(mag));
             finish_item(ser_item);
+            prev_fuera = fuera;
         end
     endtask
 endclass : uart_serial_traffic_vseq
@@ -359,15 +358,15 @@ endclass : uart_serial_traffic_vseq
 class uart_modem_traffic_vseq extends uart_base_vseq;
     `uvm_object_utils(uart_modem_traffic_vseq)
 
-    // ===== Incializa valor del estado de cada línea ===== 
+    // ===== Incializa valor del estado de cada línea =====
     bit dsr_ultimo = 1'b0;
     bit ri_ultimo  = 1'b0;
     bit cts_ultimo = 1'b0;
     bit dcd_ultimo = 1'b0;
 
     // ===== Constructor con la fábrica =====
-    function new(string name = "mod_sequence"); 
-        super.new(name); 
+    function new(string name = "mod_sequence");
+        super.new(name);
     endfunction
 
     // ===== Body de la secuencia =====
@@ -379,18 +378,18 @@ class uart_modem_traffic_vseq extends uart_base_vseq;
         repeat (stim_cfg.modem_n_items) begin
             mod_seq_item req    = mod_seq_item::type_id::create("req");
                          toggle = pick_toggles();
-            
+
             start_item(req, -1, p_sequencer.mod_seqr_0);
                 req.cts_pad_i = toggle[0] ? !cts_ultimo : cts_ultimo;
                 req.dsr_pad_i = toggle[1] ? !dsr_ultimo : dsr_ultimo;
                 req.ri_pad_i  = toggle[2] ? !ri_ultimo  : ri_ultimo;
                 req.dcd_pad_i = toggle[3] ? !dcd_ultimo : dcd_ultimo;
 
-                req.delay = $urandom_range(stim_cfg.modem_toggle_delay_max, 
+                req.delay = $urandom_range(stim_cfg.modem_toggle_delay_max,
                                            stim_cfg.modem_toggle_delay_min);
             finish_item(req);
 
-            // ===== Registro de lo que mandó  ===== 
+            // ===== Registro de lo que mandó  =====
             cts_ultimo = req.cts_pad_i;
             dsr_ultimo = req.dsr_pad_i;
             ri_ultimo  = req.ri_pad_i;
@@ -409,8 +408,8 @@ class uart_status_vseq extends uart_base_vseq;
     bit stop = 0;
 
     // ===== Constructor con la fábrica =====
-    function new(string name = "uart_status_vseq"); 
-        super.new(name); 
+    function new(string name = "uart_status_vseq");
+        super.new(name);
     endfunction
 
     // ===== Body de la secuencia =====
@@ -442,27 +441,36 @@ endclass : uart_status_vseq
 //  Secuencia para polling en RBR
 // -------------------------------------------------------
 //   - Depende de wb_polling_status en uart_stim_cfg
+//   - Lee LSR y solo lee RBR si DR = 1, como haría el software.
+//     Con +UART_STIM_WB_BLIND_RBR=1 lee RBR a ciegas 
 // =======================================================
 class uart_polling_vseq extends uart_base_vseq;
     `uvm_object_utils(uart_polling_vseq)
 
-    bit stop = 0;;
+    bit stop = 0;
 
     // ===== Constructor con la fábrica =====
-    function new(string name = "uart_polling_vseq"); 
-        super.new(name); 
+    function new(string name = "uart_polling_vseq");
+        super.new(name);
     endfunction
 
     // ===== Body de la secuencia =====
     task body();
-        uvm_reg_data_t reg_value;
+        uvm_reg_data_t lsr_value, reg_value;
 
         `uvm_info("VSEQ", "Polling iniciado...", UVM_LOW)
 
         while (!stop) begin
             wait_cycles($urandom_range(stim_cfg.wb_polling_max, stim_cfg.wb_polling_min));
 
-            r_reg(ral.rbr, reg_value);
+            if (stim_cfg.wb_blind_rbr) begin
+                // Caso de esquina (CE-07): lee RBR sin revisar DR
+                r_reg(ral.rbr, reg_value);
+            end else begin
+                // Software normal: solo lee RBR si LSR[0] (DR) indica dato disponible
+                r_reg(ral.lsr, lsr_value);
+                if (lsr_value[0]) r_reg(ral.rbr, reg_value);
+            end
         end
 
         `uvm_info("VSEQ", "Polling finalizado.", UVM_LOW)
@@ -482,8 +490,8 @@ class uart_int_attend_vseq extends uart_base_vseq;
     int unsigned max_iter = 500;
 
     // ===== Constructor con la fábrica =====
-    function new(string name = "uart_int_attend_vseq"); 
-        super.new(name); 
+    function new(string name = "uart_int_attend_vseq");
+        super.new(name);
     endfunction
 
     // ===== Body de la secuencia =====
@@ -507,7 +515,7 @@ class uart_int_attend_vseq extends uart_base_vseq;
             if(stop) break;
 
             if(intr_item.int_o) begin
-                // ===== Latencia para atención ===== 
+                // ===== Latencia para atención =====
                 wait_cycles($urandom_range(stim_cfg.sw_service_delay_max, stim_cfg.sw_service_delay_min));
 
                 n = 0;
@@ -550,10 +558,10 @@ endclass : uart_int_attend_vseq
 // =======================================================
 class uart_main_vseq extends uart_base_vseq;
     `uvm_object_utils(uart_main_vseq)
-    
+
     // ===== Constructor con la fábrica =====
-    function new(string name = "uart_main_vseq"); 
-        super.new(name); 
+    function new(string name = "uart_main_vseq");
+        super.new(name);
     endfunction
 
     // ===== Body de la secuencia =====

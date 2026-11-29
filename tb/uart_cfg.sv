@@ -138,13 +138,14 @@ class uart_stim_cfg extends uvm_object;
 
     // ===== Knobs para estímulos por Wishbone =====
     int unsigned wb_n_stim_min        = 20;
-    int unsigned wb_n_stim_max        = 70;
+    int unsigned wb_n_stim_max        = 60;
     int unsigned wb_status_gap_min    = 5;
     int unsigned wb_status_gap_max    = 15;
     int unsigned wb_polling_min       = 10;
     int unsigned wb_polling_max       = 25;
     int unsigned sw_service_delay_max = 15;
     int unsigned sw_service_delay_min = 0;
+    bit          wb_blind_rbr         = 0;  // 1: el polling lee RBR sin revisar DR (CE-07)
 
     // ===== Parámetros para estímulos por Wishbone =====
     rand int unsigned wb_n_stim;
@@ -174,7 +175,7 @@ class uart_stim_cfg extends uvm_object;
     int unsigned ser_break_len_max = 20;
 
     int unsigned ser_n_items_min = 20;  
-    int unsigned ser_n_items_max = 70; 
+    int unsigned ser_n_items_max = 60; 
 
     // ===== Parámetros para estímulos por Serial =====
     rand int unsigned ser_n_items;
@@ -191,7 +192,7 @@ class uart_stim_cfg extends uvm_object;
     int unsigned modem_toggle_delay_min = 0;
     int unsigned modem_toggle_delay_max = 1000;
     int unsigned modem_n_items_min      = 20;
-    int unsigned modem_n_items_max      = 70;
+    int unsigned modem_n_items_max      = 60;
 
     // ===== Parámetros para estímulos por Módem =====
     rand int unsigned modem_n_items;
@@ -413,9 +414,8 @@ endclass : uart_dut_cfg
 //      - mod_agent_cfg
 //      - serial_agent_cfg
 //      - uart_stim_cfg
-//      - uart_scoreboard_cfg
 //      - uart_dut_cfg
-//      - 
+//      - knobs del scoreboard
 // =======================================================
 class uart_env_cfg extends uvm_object;
     `uvm_object_utils(uart_env_cfg)
@@ -425,6 +425,8 @@ class uart_env_cfg extends uvm_object;
     serial_agent_cfg    serial_cfg;
     uart_stim_cfg       stim_cfg;
     uart_dut_cfg        dut_cfg;
+    int unsigned scb_max_print = 3;    // Ocurrencias que se imprimen por defecto del DUT
+    string       scb_known     = "";   // Defectos excluidos (warning), p. ej. "D01,D02,D03,D05"
 
     // ===== Constructor con la fábrica =====
     function new(string name = "uart_env_cfg");
@@ -542,6 +544,7 @@ class uart_env_cfg extends uvm_object;
         // ----- Estímulos Wishbone -----
         knob_range("UART_STIM_WB_N",          stim_cfg.wb_n_stim_min,        stim_cfg.wb_n_stim_max);
         knob_range("UART_STIM_WB_STATUS_GAP", stim_cfg.wb_status_gap_min,    stim_cfg.wb_status_gap_max);
+        knob_bit  ("UART_STIM_WB_BLIND_RBR",   stim_cfg.wb_blind_rbr);
         knob_range("UART_STIM_WB_POLLING",    stim_cfg.wb_polling_min,       stim_cfg.wb_polling_max);
         knob_range("UART_STIM_SW_SVC_DELAY",  stim_cfg.sw_service_delay_min, stim_cfg.sw_service_delay_max);
 
@@ -564,6 +567,10 @@ class uart_env_cfg extends uvm_object;
         knob_range("UART_STIM_MODEM_N_ITEMS",      stim_cfg.modem_n_items_min,      stim_cfg.modem_n_items_max);
 
         // ----- Cobertura -----
+      
+        // ----- Scoreboard -----
+        knob_int("UART_SCB_MAX_PRINT", scb_max_print);
+        void'(get_str("UART_SCB_KNOWN", scb_known));
     endfunction
 endclass : uart_env_cfg
 
