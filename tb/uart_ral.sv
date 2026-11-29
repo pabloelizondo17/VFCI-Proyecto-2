@@ -510,6 +510,10 @@ class uart_reg_block extends uvm_reg_block;
 
         default_map = map_dlab0;
 
+        // ===== Accesos por backdoor =====
+      	dbg2.add_hdl_path_slice("tf_count", 3,  5, 1);
+		dbg2.add_hdl_path_slice("rf_count", 12, 5);
+
         lock_model();
     endfunction
 endclass : uart_reg_block
