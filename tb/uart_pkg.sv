@@ -15,7 +15,7 @@
 `include "wb_if.sv"
 `include "mod_if.sv"
 `include "ser_if.sv"
-// `include "uart_sva.sv"
+`include "uart_sva.sv"
 
 
 // =======================================================

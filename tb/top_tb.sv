@@ -64,7 +64,35 @@ module top_tb;
     );
 
     // ===== Enlace de aserciones =====
-    // pendiente...
+    bind uart_top wb_sva #(.MAX_ACK_LAT(8)) u_wb_sva (
+        .clk        (wb_clk_i),
+        .rst        (wb_rst_i),
+        .addr       (wb_adr_i),
+        .data_m2dut (wb_dat_i),
+        .we         (wb_we_i),
+        .sel        (wb_sel_i),
+        .cyc        (wb_cyc_i),
+        .stb        (wb_stb_i),
+        .ack        (wb_ack_o)
+    );
+
+    bind uart_top serialMod_sva #(.CFG_LAT(4), .PAD_INV(0)) u_serialMod_sva (
+        .clk        (wb_clk_i),
+        .rst        (wb_rst_i),
+        .addr       (wb_adr_i),
+        .data_m2dut (wb_dat_i),
+        .data_dut2m (wb_dat_o),
+        .we         (wb_we_i),
+        .cyc        (wb_cyc_i),
+        .stb        (wb_stb_i),
+        .ack        (wb_ack_o),
+        .sel        (wb_sel_i),
+        .stx        (stx_pad_o),
+        .rts        (rts_pad_o),
+        .dtr        (dtr_pad_o),
+        .int_o      (int_o),
+        .tx_idle    (lsr[6])
+    );
 
     // ===== Inicio y paso de interfaces por config_db =====
     initial begin
