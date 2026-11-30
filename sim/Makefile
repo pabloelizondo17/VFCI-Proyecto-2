@@ -1,10 +1,5 @@
 # =======================================================
-#  Makefile del ambiente UVM (UART 16550)
-# -------------------------------------------------------
-#  Se corre SIEMPRE desde la carpeta sim/ del repo:
-#      cd VFCI-Proyecto-2/sim
-#      make rtl
-#  Todo lo que genera VCS queda dentro de sim/.
+#  Makefile del ambiente UVM
 # =======================================================
 
 # ----- Protección: solo se permite correr dentro de sim/ -----
@@ -52,9 +47,10 @@ COMP_OPTS = $(COMMON_OPTS) \
 
 # ----- Cobertura -----
 #  COV=1 (por defecto): cobertura de código del DUT + funcional.
-#  COV=0 compila y corre sin cobertura
+#  Cada corrida queda en simv.vdb con el nombre <args>_<semilla>.
+#  COV=0 compila y corre sin cobertura (más rápido).
 COV       = 1
-CM_TYPES  = line+cond+fsm+tgl+branch
+CM_TYPES  = line+cond+fsm+tgl+branch+assert
 CM_COMP   = $(if $(filter 1,$(COV)),-cm $(CM_TYPES) -cm_hier cm_hier.cfg)
 CM_RUN    = $(if $(filter 1,$(COV)),-cm $(CM_TYPES) -cm_name $(TAG)_$(SEED))
 
@@ -77,20 +73,32 @@ ARGS_OPTS = $(if $(ARGS),$(shell grep -v -e '^[[:space:]]*\#' -e '^[[:space:]]*$
 # Nombre del log: el del .args si hay, si no el del test
 TAG       = $(if $(ARGS),$(basename $(notdir $(ARGS))),$(TEST))
 
+LOG       = logs/$(TAG)_$(SEED).log
+
 run:
 	mkdir -p logs
-	./simv +UVM_TESTNAME=$(TEST) +ntb_random_seed=$(SEED) $(ARGS_OPTS) $(RUN_OPTS) \
-	    $(CM_RUN) -l logs/$(TAG)_$(SEED).log
+	-./simv +UVM_TESTNAME=$(TEST) +ntb_random_seed=$(SEED) $(ARGS_OPTS) $(RUN_OPTS) \
+	    $(CM_RUN) -l $(LOG)
+	@echo ""
+	@echo "################ Resumen de $(LOG) ################"
+	@grep -h -o "PRUEBA [A-Z]*.*\*\*\*" $(LOG) || echo "SIN RESULTADO (revisar log)"
+	@grep -E "^UVM_(WARNING|ERROR|FATAL) +:" $(LOG) | tr -s ' ' | tr '\n' ' '; echo ""
+	@grep -A10 "Cobertura funcional de esta corrida" $(LOG) || true
+	@echo "Aserciones que fallaron: $$(grep -c 'A-WB-\|A-SER-\|A-MOD-\|A-INT-' $(LOG))"
+	@grep -h 'A-WB-\|A-SER-\|A-MOD-\|A-INT-' $(LOG) | cut -c1-110 | sort | uniq -c || true
+	@echo "Coberturas de aserciones (cover property):"
+	@grep "attempts" $(LOG) || echo "  (no aparecen en el log)"
 
 # =======================================================
 #  seeds: varias semillas seguidas con el mismo .args
 # =======================================================
 SEEDS     = 1 2 3 4 5
+QUIET     = 0
 
 seeds:
 	@for s in $(strip $(SEEDS)); do \
 	    echo "== Semilla $$s =="; \
-	    $(MAKE) --no-print-directory run SEED=$$s > /dev/null; \
+	    $(MAKE) --no-print-directory run SEED=$$s $(if $(filter 1,$(QUIET)),> /dev/null); \
 	done
 	@echo "======= Resumen ======="
 	@for s in $(strip $(SEEDS)); do \
@@ -105,8 +113,10 @@ seeds:
 # =======================================================
 cov:
 	urg -dir simv.vdb -report urgReport -format both -log urg.log
-	@echo "======= Resumen (urgReport/dashboard.txt) ======="
-	@head -30 urgReport/dashboard.txt
+	@echo "======= Cobertura total (urgReport/dashboard.txt) ======="
+	@grep -A2 "Total Coverage Summary" urgReport/dashboard.txt | tail -2
+	@echo "======= Cobertura funcional por covergroup (urgReport/groups.txt) ======="
+	@grep -E "^SCORE|cg_" urgReport/groups.txt || echo "(no se encontraron covergroups: revisar urgReport/groups.txt)"
 
 cov_clean:
 	rm -rf simv.vdb/snps/coverage/db/testdata urgReport urg.log
