@@ -1,3 +1,12 @@
 # =======================================================
 #  Caso esquina: CE-07
 # =======================================================
++UART_STIM_WB_POLLING_W=0,1
++UART_STIM_WB_BLIND_RBR=1
++UART_STIM_WB_POLLING_MIN=0
++UART_STIM_WB_POLLING_MAX=0
++UART_STIM_SER_GAP_MIN=0
++UART_STIM_SER_GAP_MAX=0
++UART_STIM_SER_BAUD_OUT_PCT_MIN=0
++UART_STIM_SER_BAUD_OUT_PCT_MAX=0
++UART_DL_MAX=5

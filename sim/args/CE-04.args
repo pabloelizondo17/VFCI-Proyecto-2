@@ -1,3 +1,10 @@
 # =======================================================
-#  Caso esquina: CE-04  
+#  Caso esquina: CE-04
 # =======================================================
++UART_STIM_SER_BAUD_DEV_MIN=0
++UART_STIM_SER_BAUD_DEV_MAX=4
++UART_STIM_SER_BAUD_OUT_PCT_MIN=30
++UART_STIM_SER_BAUD_OUT_PCT_MAX=30
++UART_STIM_SER_BAUD_OUT_DEV_MIN=5
++UART_STIM_SER_BAUD_OUT_DEV_MAX=10
++UART_DL_MAX=64
