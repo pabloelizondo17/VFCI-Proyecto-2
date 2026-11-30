@@ -307,6 +307,7 @@ class uart_serial_traffic_vseq extends uart_base_vseq #();
         int unsigned mag;
         int          sign_mult;
         bit          fuera, prev_fuera = 0;  // Carácter fuera de tolerancia (actual y anterior)
+        bit          prev_fe = 0;            // El carácter anterior tuvo error de trama
 
         `uvm_info("VSEQ", "Tráfico serial iniciado...", UVM_LOW)
 
@@ -340,13 +341,14 @@ class uart_serial_traffic_vseq extends uart_base_vseq #();
                     mag = $urandom_range(stim_cfg.ser_baud_dev_max, stim_cfg.ser_baud_dev_min);
                 end
 
-                // Después de un carácter fuera de tolerancia, la línea queda en reposo al menos
-                // 2 bits, para que el receptor cuente un solo carácter
-                if (prev_fuera && ser_item.gap < 2) ser_item.gap = 2;
+                // Después de un carácter fuera de tolerancia o con error de trama, la línea queda
+                // en reposo al menos 2 bits para que el receptor se resincronice 
+                if ((prev_fuera || prev_fe) && ser_item.gap < 2) ser_item.gap = 2;
 
                 ser_item.baud_dev_pct = (mag == 0) ? 0 : (sign_mult * int'(mag));
             finish_item(ser_item);
             prev_fuera = fuera;
+            prev_fe    = ser_item.frame_err;
         end
     endtask
 endclass : uart_serial_traffic_vseq

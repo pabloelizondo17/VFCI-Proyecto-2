@@ -147,6 +147,7 @@ class serial_driver extends uvm_driver #(serial_seq_item);
     if (stop_half > 2)
       poner(1'b1, (stop_half - 2) * t_bit / 2.0); //Medio bit (1,5) o uno entero (2)
 
+    serial_vif.srx_pad_i <= 1'b1; //Reposo: la línea no se queda en 0 tras un error de trama
   endtask
 
   //Publica el caracter un ciclo antes de que el DUT muestree la mitad del bit de parada
