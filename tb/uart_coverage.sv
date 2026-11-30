@@ -60,6 +60,13 @@ class uart_coverage extends uvm_component;
 
         cp_tl:   coverpoint t { bins n1 = {0}; bins n4 = {1}; bins n8 = {2}; bins n14 = {3}; }
         cp_lb:   coverpoint m[4]   { bins normal = {0}; bins loopback = {1}; }
+
+        // Salidas de módem pedidas por MCR, cada una en 0 y en 1
+        cp_mcr_dtr:  coverpoint m[0];
+        cp_mcr_rts:  coverpoint m[1];
+        cp_mcr_out1: coverpoint m[2];
+        cp_mcr_out2: coverpoint m[3];
+
         cp_ier_rda:  coverpoint ie[0];
         cp_ier_thre: coverpoint ie[1];
         cp_ier_rls:  coverpoint ie[2];
@@ -92,7 +99,7 @@ class uart_coverage extends uvm_component;
 
     // ----- Caracteres que entran por srx -----
     // tipo: 0 normal, 1 paridad, 2 trama, 3 paridad y trama, 4 break
-    covergroup cg_rx with function sample(int unsigned nbits, int tipo, int dev, int unsigned gap, bit glitch);
+    covergroup cg_rx with function sample(int unsigned nbits, int tipo, int dev, int unsigned gap, bit glitch, bit [2:0] par);
         option.per_instance = 1;
 
         cp_bits:   coverpoint nbits { bins b5 = {5}; bins b6 = {6}; bins b7 = {7}; bins b8 = {8}; }
@@ -111,8 +118,21 @@ class uart_coverage extends uvm_component;
         cp_gap:    coverpoint gap   { bins pegado = {0}; bins corto = {[1:2]}; bins largo = {[3:$]}; }
         cp_glitch: coverpoint glitch { bins con_glitch = {1}; }
 
+        // par = LCR[5:3] = {SP, EP, PE} cuando entra el carácter
+        cp_par:    coverpoint par { 
+          bins sin_paridad = {3'b000, 3'b010, 3'b100, 3'b110};
+          bins impar       = {3'b001};
+          bins par         = {3'b011};
+          bins fija_1      = {3'b101};
+          bins fija_0      = {3'b111}; }
+
         x_bits_tipo: cross cp_bits, cp_tipo;
         x_tipo_gap:  cross cp_tipo, cp_gap;
+
+        // Error de paridad en cada modo de paridad (sin paridad no hay bit que corromper)
+        x_par_pe:    cross cp_par, cp_tipo { 
+          ignore_bins sin_par = binsof(cp_par.sin_paridad);
+          ignore_bins otros   = !binsof(cp_tipo.paridad); }
     endgroup
 
     // ----- Caracteres que salen por stx -----
@@ -145,10 +165,13 @@ class uart_coverage extends uvm_component;
         cp_thre: coverpoint v[5] { bins uno = {1}; }
         cp_temt: coverpoint v[6] { bins uno = {1}; }
         cp_ei:   coverpoint v[7] { bins uno = {1}; }
+
+        // Lectura de LSR con y sin error pendiente (PE, FE o BI)
+        cp_err:  coverpoint (v[2] | v[3] | v[4]) { bins sin_error = {0}; bins con_error = {1}; }
     endgroup
 
     // ----- Tipo de interrupción visto en IIR[3:0] -----
-    covergroup cg_iir with function sample(bit [3:0] id);
+    covergroup cg_iir with function sample(bit [3:0] id, bit [1:0] t);
         option.per_instance = 1;
 
         cp_id: coverpoint id { 
@@ -158,6 +181,12 @@ class uart_coverage extends uvm_component;
           bins timeout = {4'hC};
           bins thre    = {4'h2};
           bins modem   = {4'h0}; }
+
+        cp_tl: coverpoint t { bins n1 = {0}; bins n4 = {1}; bins n8 = {2}; bins n14 = {3}; }
+
+        // RDA y timeout con cada nivel de disparo
+        x_id_tl: cross cp_id, cp_tl { 
+          ignore_bins otros = !binsof(cp_id.rda) && !binsof(cp_id.timeout); }
     endgroup
 
     // ----- Deltas de MSR vistos en 1 al leerlo -----
@@ -289,7 +318,7 @@ class uart_coverage extends uvm_component;
         end
         else begin
             case (idx[2:0])
-                3'd2: cg_iir.sample(d[3:0]);
+                3'd2: cg_iir.sample(d[3:0], tl);
                 3'd5: cg_lsr.sample(d);
                 3'd6: cg_msr.sample(d[3:0]);
                 default: ;
@@ -307,7 +336,7 @@ class uart_coverage extends uvm_component;
         if (t.is_break) tipo = 4;
         else            tipo = (t.frame_err ? 2 : 0) + (pe_ef ? 1 : 0);
 
-        cg_rx.sample(t.data_bits, tipo, t.baud_dev_pct, t.gap, t.glitch != GLITCH_NONE);
+        cg_rx.sample(t.data_bits, tipo, t.baud_dev_pct, t.gap, t.glitch != GLITCH_NONE, lcr[5:3]);
     endfunction
 
     // ----- Carácter que sale por stx -----
