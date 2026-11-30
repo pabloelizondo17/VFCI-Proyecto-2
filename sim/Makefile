@@ -1,5 +1,10 @@
 # =======================================================
-#  Makefile del ambiente UVM
+#  Makefile del ambiente UVM (UART 16550)
+# -------------------------------------------------------
+#  Se corre SIEMPRE desde la carpeta sim/ del repo:
+#      cd VFCI-Proyecto-2/sim
+#      make rtl
+#  Todo lo que genera VCS queda dentro de sim/.
 # =======================================================
 
 # ----- Protección: solo se permite correr dentro de sim/ -----
@@ -45,8 +50,17 @@ COMP_OPTS = $(COMMON_OPTS) \
             -timescale=1ns/1ps \
             -debug_access+r
 
+# ----- Cobertura -----
+#  COV=1 (por defecto): cobertura de código del DUT + funcional.
+#  COV=0 compila y corre sin cobertura
+COV       = 1
+CM_TYPES  = line+cond+fsm+tgl+branch
+CM_COMP   = $(if $(filter 1,$(COV)),-cm $(CM_TYPES) -cm_hier cm_hier.cfg)
+CM_RUN    = $(if $(filter 1,$(COV)),-cm $(CM_TYPES) -cm_name $(TAG)_$(SEED))
+
 comp:
-	$(SIM) $(COMP_OPTS) $(RTL_FILES) $(TB_FILES) \
+	echo "+tree top_tb.dut" > cm_hier.cfg
+	$(SIM) $(COMP_OPTS) $(CM_COMP) $(RTL_FILES) $(TB_FILES) \
 	    -top $(TOP) -Mdir=csrc -o simv -l comp.log
 
 # =======================================================
@@ -66,7 +80,7 @@ TAG       = $(if $(ARGS),$(basename $(notdir $(ARGS))),$(TEST))
 run:
 	mkdir -p logs
 	./simv +UVM_TESTNAME=$(TEST) +ntb_random_seed=$(SEED) $(ARGS_OPTS) $(RUN_OPTS) \
-	    -l logs/$(TAG)_$(SEED).log
+	    $(CM_RUN) -l logs/$(TAG)_$(SEED).log
 
 # =======================================================
 #  seeds: varias semillas seguidas con el mismo .args
@@ -85,11 +99,25 @@ seeds:
 	done
 
 # =======================================================
+#  cov: une todas las corridas guardadas en simv.vdb
+# -------------------------------------------------------
+#  make cov_clean borra solo las corridas acumuladas.
+# =======================================================
+cov:
+	urg -dir simv.vdb -report urgReport -format both -log urg.log
+	@echo "======= Resumen (urgReport/dashboard.txt) ======="
+	@head -30 urgReport/dashboard.txt
+
+cov_clean:
+	rm -rf simv.vdb/snps/coverage/db/testdata urgReport urg.log
+
+# =======================================================
 #  Limpieza (solo archivos generados dentro de sim/)
 # =======================================================
 clean:
 	rm -rf csrc_rtl simv_rtl simv_rtl.daidir comp_rtl.log sim_rtl.log \
 	       csrc simv simv.daidir comp.log logs \
+	       simv.vdb urgReport urg.log cm_hier.cfg \
 	       ucli.key vc_hdrs.h tapi_xml_writer.log
 
-.PHONY: rtl comp run seeds clean
+.PHONY: rtl comp run seeds cov cov_clean clean

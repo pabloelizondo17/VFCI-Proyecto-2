@@ -21,7 +21,7 @@ class uart_env extends uvm_env;
     serial_agent                 serial_agt;
     uart_virtual_seqr            v_sqr;
     uart_scoreboard              scrb;
-    //uart_coverage                cov;
+    uart_coverage                cov;
     uvm_reg_predictor #(wb_item) reg_predictor_0;
     uvm_reg_predictor #(wb_item) reg_predictor_1;
     wb_ral_bridge                bridge;
@@ -62,7 +62,7 @@ class uart_env extends uvm_env;
         mod_agt          = mod_agent::type_id::create("mod_agt", this);
         serial_agt       = serial_agent::type_id::create("serial_agt", this);
         v_sqr            = uart_virtual_seqr::type_id::create("v_sqr", this);
-        //cov              = uart_coverage::type_id::create("cov", this);
+        cov              = uart_coverage::type_id::create("cov", this);
         reg_predictor_0  = uvm_reg_predictor #(wb_item)::type_id::create("pred_dlab0", this);
         reg_predictor_1  = uvm_reg_predictor #(wb_item)::type_id::create("pred_dlab1", this);
         scrb             = uart_scoreboard::type_id::create("scrb", this);
@@ -121,7 +121,11 @@ class uart_env extends uvm_env;
       bridge.ap_dlab0.connect(reg_predictor_0.bus_in);
       bridge.ap_dlab1.connect(reg_predictor_1.bus_in);
 
-        //Cobertura 
+        //Cobertura: los mismos monitores que el scoreboard
+      wb_agt.wb_agent_ap.connect(cov.wb_imp);
+      serial_agt.serial_drv_ap.connect(cov.ser_drv_imp);
+      serial_agt.serial_tx_ap.connect(cov.ser_tx_imp);
+      mod_agt.mod_agent_ap.connect(cov.mod_imp);
     endfunction
   
     // ===== Fase "start of simulation" de UVM =====
