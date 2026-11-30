@@ -234,6 +234,8 @@ class uart_base_vseq extends uvm_sequence;
         longint unsigned waited = 0;
         int unsigned     gap;
 
+        if (stim_cfg.fifos_overrun_en) return;
+
         forever begin
             cnt_fld.peek(status, cnt);
             if (cnt < 13) break;

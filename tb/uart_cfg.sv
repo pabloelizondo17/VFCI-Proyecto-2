@@ -136,6 +136,11 @@ endclass: serial_agent_cfg
 class uart_stim_cfg extends uvm_object;
     `uvm_object_utils(uart_stim_cfg)
 
+    // ===== Knob para overrun de FIFOs =====
+    int unsigned overrun_weights[];  // [deshabilitado, habilitado]
+    bit          fifos_overrun_en;
+
+
     // ===== Knobs para estímulos por Wishbone =====
     int unsigned wb_n_stim_min        = 20;
     int unsigned wb_n_stim_max        = 60;
@@ -145,6 +150,7 @@ class uart_stim_cfg extends uvm_object;
     int unsigned wb_polling_max       = 25;
     int unsigned sw_service_delay_max = 15;
     int unsigned sw_service_delay_min = 0;
+    bit          polling_weights[];         // [deshabilitado, habilitado]
     bit          wb_blind_rbr         = 0;  // 1: el polling lee RBR sin revisar DR (CE-07)
 
     // ===== Parámetros para estímulos por Wishbone =====
@@ -199,12 +205,20 @@ class uart_stim_cfg extends uvm_object;
     rand int unsigned modem_toggle_pct;
 
 
+    // ===== Restriccion para overrun de FIFOs =====
+    constraint c_fifos_overrun_en {
+        fifos_overrun_en dist { 0 := overrun_weights[0],
+                                1 := overrun_weights[1]};
+    }
+
+
     // ===== Restricciones para estímulos por Wishbone =====
     constraint c_n_stim {
         wb_n_stim inside {[wb_n_stim_min : wb_n_stim_max]};
     }
     constraint c_polling_status {
-        wb_polling_status dist {0 := 80, 1 := 20};
+        wb_polling_status dist {0 := polling_weights[0],
+                                1 := polling_weights[1]};
     }
 
 
@@ -250,7 +264,10 @@ class uart_stim_cfg extends uvm_object;
 
     // ===== Constructor con la fábrica =====
     function new(string name = "uart_stim_cfg");
-        super.new(name); 
+        super.new(name);
+
+        overrun_weights = '{100, 0}; // [deshabilitado, habilitado]
+        polling_weights = '{80, 20}; // [deshabilitado, habilitado]
     endfunction
 endclass : uart_stim_cfg
 
@@ -420,13 +437,13 @@ endclass : uart_dut_cfg
 class uart_env_cfg extends uvm_object;
     `uvm_object_utils(uart_env_cfg)
 
-    wb_agent_cfg        wb_cfg;
-    mod_agent_cfg       mod_cfg;
-    serial_agent_cfg    serial_cfg;
-    uart_stim_cfg       stim_cfg;
-    uart_dut_cfg        dut_cfg;
-    int unsigned scb_max_print = 3;    // Ocurrencias que se imprimen por defecto del DUT
-    string       scb_known     = "";   // Defectos excluidos (warning), p. ej. "D01,D02,D03,D05"
+    wb_agent_cfg     wb_cfg;
+    mod_agent_cfg    mod_cfg;
+    serial_agent_cfg serial_cfg;
+    uart_stim_cfg    stim_cfg;
+    uart_dut_cfg     dut_cfg;
+    int unsigned     scb_max_print = 3;    // Ocurrencias que se imprimen por defecto del DUT
+    string           scb_known     = "";   // Defectos excluidos (warning), p. ej. "D01,D02,D03,D05"
 
     // ===== Constructor con la fábrica =====
     function new(string name = "uart_env_cfg");
@@ -528,6 +545,9 @@ class uart_env_cfg extends uvm_object;
     // ============ Lectura de plusargs =============
     // ----- Único punto de lectura de plusargs -----
     function void parse_plusargs();
+        // ----- Overrun FIFOs -----
+        knob_list ("UART_FIFO_OVR_W", stim_cfg.overrun_weights);
+
         // ----- Agente Wishbone -----
         knob_range("UART_WB_DELAY",   wb_cfg.delay_min,      wb_cfg.delay_max);
         knob_range("UART_WB_RST_CYC", wb_cfg.rst_cycles_min, wb_cfg.rst_cycles_max);
@@ -544,8 +564,9 @@ class uart_env_cfg extends uvm_object;
         // ----- Estímulos Wishbone -----
         knob_range("UART_STIM_WB_N",          stim_cfg.wb_n_stim_min,        stim_cfg.wb_n_stim_max);
         knob_range("UART_STIM_WB_STATUS_GAP", stim_cfg.wb_status_gap_min,    stim_cfg.wb_status_gap_max);
-        knob_bit  ("UART_STIM_WB_BLIND_RBR",   stim_cfg.wb_blind_rbr);
+        knob_bit  ("UART_STIM_WB_BLIND_RBR",  stim_cfg.wb_blind_rbr);
         knob_range("UART_STIM_WB_POLLING",    stim_cfg.wb_polling_min,       stim_cfg.wb_polling_max);
+        knob_list ("UART_STIM_WB_POLLING_W",  stim_cfg.polling_weights);
         knob_range("UART_STIM_SW_SVC_DELAY",  stim_cfg.sw_service_delay_min, stim_cfg.sw_service_delay_max);
 
         // ----- Estímulos Seriales -----

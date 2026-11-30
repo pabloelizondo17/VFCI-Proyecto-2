@@ -1,0 +1,8 @@
+# =======================================================
+#  Caso esquina: CE-02  
+# =======================================================
++UART_STIM_WB_N_MIN=200 
++UART_STIM_WB_N_MAX=200 
++UART_FIFO_OVR_W=0,1 
++UART_WB_DELAY_MIN=0
++UART_WB_DELAY_MAX=0
