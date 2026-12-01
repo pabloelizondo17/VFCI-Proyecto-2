@@ -482,7 +482,7 @@ class uart_env_cfg extends uvm_object;
     uart_dut_cfg     dut_cfg;
     int unsigned     scb_max_print = 3;    // Ocurrencias que se imprimen por defecto del DUT
     string           scb_known     = "";   // Defectos excluidos (warning), p. ej. "D01,D02,D03,D05"
-    string           knob_log[$];          // Cada knob con su valor y su origen (para el log)
+    string           knob_log[$];          // Plusargs activos con su valor (para el log)
 
     // ===== Constructor con la fábrica =====
     function new(string name = "uart_env_cfg");
@@ -500,10 +500,10 @@ class uart_env_cfg extends uvm_object;
 
    // ============== Funciones de utilidades para lectura ==============
 
-    // Anota un knob con su valor y si vino de un plusarg o es el valor por defecto
+    // Anota un knob solo si vino de un plusarg (los que quedan por defecto no se imprimen)
     local function void anota(string name, string val, bit de_plusarg);
-        knob_log.push_back($sformatf("  +%-32s = %-18s (%s)", name, val,
-                                     de_plusarg ? "plusarg" : "por defecto"));
+        if (!de_plusarg) return;
+        knob_log.push_back($sformatf("  +%-32s = %s", name, val));
     endfunction
 
     // Obtener el valor de un plusarg como string
@@ -654,9 +654,10 @@ class uart_env_cfg extends uvm_object;
         anota("UART_SCB_KNOWN", (scb_known == "") ? "(ninguno)" : scb_known, hay_known);
     endfunction
 
-    // ===== Imprime todos los knobs con su valor y su origen =====
+    // ===== Imprime los plusargs activos (los demás knobs quedan con su valor por defecto) =====
     function void print_knobs();
-        string m = "\nKnobs de esta corrida (valor y origen)";
+        string m = "\nPlusargs activos en esta corrida";
+        if (knob_log.size() == 0) m = {m, "\n  (ninguno: todos los knobs con su valor por defecto)"};
         foreach (knob_log[i]) m = {m, "\n", knob_log[i]};
         `uvm_info("KNOBS", m, UVM_NONE)
     endfunction
