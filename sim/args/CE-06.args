@@ -1,0 +1,7 @@
+# =======================================================
+#  Caso esquina: CE-06
+# =======================================================
++UART_STIM_SER_PARITY_ERR_PCT_MIN=100
++UART_STIM_SER_PARITY_ERR_PCT_MAX=100
++UART_FCR_TL_W=1,0,0,0
++UART_DL_MAX=64

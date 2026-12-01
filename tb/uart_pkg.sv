@@ -44,7 +44,7 @@ package uart_pkg;
 
     // -----Scoreboard, cobertura y secuenciador virtual -----
     `include "uart_scoreboard.sv"
-    //`include "uart_cov.sv"
+    `include "uart_coverage.sv"
     `include "uart_virtual_seqr.sv"
 
     // ----- Secuencias, ambiente y test -----

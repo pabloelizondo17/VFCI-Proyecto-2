@@ -1,0 +1,9 @@
+# =======================================================
+#  Caso esquina: CE-05  
+# =======================================================
++UART_MCR_LB_W=0,1
++UART_STIM_MODEM_TOGGLE_DELAY_MIN=0
++UART_STIM_MODEM_TOGGLE_DELAY_MAX=0
++UART_STIM_MODEM_TOGGLE_PCT_MIN=100
++UART_STIM_MODEM_TOGGLE_PCT_MAX=100
++UART_DL_MAX=64

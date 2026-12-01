@@ -1,0 +1,7 @@
+# =======================================================
+#  Caso esquina: CE-03  
+# =======================================================
++UART_STIM_SER_BREAK_PCT_MIN=100
++UART_STIM_SER_BREAK_PCT_MAX=100
++UART_LCR_BITS_W=0,0,0,1
++UART_DL_MAX=64
