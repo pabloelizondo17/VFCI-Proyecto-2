@@ -138,7 +138,7 @@ class uart_stim_cfg extends uvm_object;
 
     // ===== Knob para overrun de FIFOs =====
     int unsigned overrun_weights[];  // [deshabilitado, habilitado]
-    bit          fifos_overrun_en;
+    rand bit fifos_overrun_en;
 
 
     // ===== Knobs para estímulos por Wishbone =====
@@ -150,7 +150,7 @@ class uart_stim_cfg extends uvm_object;
     int unsigned wb_polling_max       = 25;
     int unsigned sw_service_delay_max = 15;
     int unsigned sw_service_delay_min = 0;
-    bit          polling_weights[];         // [deshabilitado, habilitado]
+    int unsigned polling_weights[];         // [deshabilitado, habilitado]
     bit          wb_blind_rbr         = 0;  // 1: el polling lee RBR sin revisar DR (CE-07)
 
     // ===== Parámetros para estímulos por Wishbone =====
