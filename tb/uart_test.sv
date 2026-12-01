@@ -40,6 +40,7 @@ class uart_base_test extends uvm_test;
         end
 
         cfg.parse_plusargs();
+        cfg.print_knobs();      // Imprime cada knob con su valor y su origen
 
         uvm_config_db#(uart_env_cfg)::set(this, "env", "cfg", cfg);
         env = uart_env::type_id::create("env", this);

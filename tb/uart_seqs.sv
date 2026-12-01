@@ -585,6 +585,10 @@ class uart_main_vseq extends uart_base_vseq;
             `uvm_fatal("RAND", "No fue posible aleatorizar la configuración del DUT.")
         end
 
+        // ===== Resumen de la configuración sorteada (trazabilidad) =====
+        `uvm_info("CFG", {"\nConfiguración sorteada para esta corrida\n",
+                          dut_cfg.convert2string(), stim_cfg.convert2string()}, UVM_NONE)
+
         reset_DUT();
         config_DUT(dut_cfg);
 

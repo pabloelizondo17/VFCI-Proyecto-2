@@ -138,7 +138,7 @@ class uart_stim_cfg extends uvm_object;
 
     // ===== Knob para overrun de FIFOs =====
     int unsigned overrun_weights[];  // [deshabilitado, habilitado]
-    rand bit fifos_overrun_en;
+    rand bit     fifos_overrun_en;
 
 
     // ===== Knobs para estímulos por Wishbone =====
@@ -268,6 +268,20 @@ class uart_stim_cfg extends uvm_object;
 
         overrun_weights = '{100, 0}; // [deshabilitado, habilitado]
         polling_weights = '{80, 20}; // [deshabilitado, habilitado]
+    endfunction
+
+    // ===== Resumen de los estímulos sorteados (para el log) =====
+    virtual function string convert2string();
+        return $sformatf({"  Atención de RX     : %s\n",
+                          "  Escrituras a THR   : %0d\n",
+                          "  Caracteres por srx : %0d (paridad %0d %%, trama %0d %%, break %0d %%, fuera de tolerancia %0d %%)\n",
+                          "  Cambios de módem   : %0d (probabilidad %0d %% por pin)\n",
+                          "  Overrun de FIFOs   : %s"},
+                         wb_polling_status ? "polling" : "interrupciones",
+                         wb_n_stim,
+                         ser_n_items, ser_parity_err_pct, ser_frame_err_pct, ser_break_pct, ser_baud_out_pct,
+                         modem_n_items, modem_toggle_pct,
+                         fifos_overrun_en ? "habilitado" : "deshabilitado");
     endfunction
 endclass : uart_stim_cfg
 
@@ -419,6 +433,30 @@ class uart_dut_cfg extends uvm_object;
         lcr_bits_char_weights = '{25, 25, 25, 25};
         mcr_loopback_weights  = '{90, 10};
     endfunction
+
+    // ===== Resumen de la configuración sorteada (para el log) =====
+    virtual function string convert2string();
+        string par, stop;
+        int unsigned niveles[4] = '{1, 4, 8, 14};
+
+        if (!lcr_pe)     par = "sin paridad";
+        else if (lcr_sp) par = lcr_ep ? "fija en 0" : "fija en 1";
+        else             par = lcr_ep ? "par" : "impar";
+
+        if (!lcr_sb)     stop = "1";
+        else             stop = (lcr_bits == 0) ? "1,5" : "2";
+
+        return $sformatf({"  DL                 : %0d\n",
+                          "  Formato            : %0d bits, %s, %s bit(s) de parada (LCR = 0x%02h)\n",
+                          "  FIFO RX            : nivel de disparo %0d (FCR = 0x%02h)\n",
+                          "  IER                : 0x%02h (RDA %0d, THRE %0d, RLS %0d, MS %0d)\n",
+                          "  MCR                : 0x%02h (loopback %0d)\n"},
+                         divisor_latch,
+                         5 + lcr_bits, par, stop, lcr_value(0),
+                         niveles[fcr_tl], fcr_value(),
+                         ier_value(), ier_rda, ier_thre, ier_rls, ier_ms,
+                         mcr_value(), mcr_lb);
+    endfunction
 endclass : uart_dut_cfg
 
 
@@ -444,6 +482,7 @@ class uart_env_cfg extends uvm_object;
     uart_dut_cfg     dut_cfg;
     int unsigned     scb_max_print = 3;    // Ocurrencias que se imprimen por defecto del DUT
     string           scb_known     = "";   // Defectos excluidos (warning), p. ej. "D01,D02,D03,D05"
+    string           knob_log[$];          // Cada knob con su valor y su origen (para el log)
 
     // ===== Constructor con la fábrica =====
     function new(string name = "uart_env_cfg");
@@ -461,6 +500,12 @@ class uart_env_cfg extends uvm_object;
 
    // ============== Funciones de utilidades para lectura ==============
 
+    // Anota un knob con su valor y si vino de un plusarg o es el valor por defecto
+    local function void anota(string name, string val, bit de_plusarg);
+        knob_log.push_back($sformatf("  +%-32s = %-18s (%s)", name, val,
+                                     de_plusarg ? "plusarg" : "por defecto"));
+    endfunction
+
     // Obtener el valor de un plusarg como string
     local function bit get_str(string name, output string val);
         uvm_cmdline_processor clp = uvm_cmdline_processor::get_inst();
@@ -472,28 +517,34 @@ class uart_env_cfg extends uvm_object;
     local function void knob_int(string name, ref int unsigned v);
         string s;
         int unsigned tmp;
+        bit hay;
 
-        if (get_str(name, s)) begin
+        hay = get_str(name, s);
+        if (hay) begin
             if ($sscanf(s, "%d", tmp) != 1) begin
                 `uvm_fatal("KNOB", $sformatf("Valor invalido para +%s=%s", name, s))
             end
 
             v = tmp;
         end
+        anota(name, $sformatf("%0d", v), hay);
     endfunction
 
     // Leer enteros con signo (p. ej. ser_baud_dev_min/max son "int")
     local function void knob_sint(string name, ref int v);
         string s;
         int tmp;
+        bit hay;
 
-        if (get_str(name, s)) begin
+        hay = get_str(name, s);
+        if (hay) begin
             if ($sscanf(s, "%d", tmp) != 1) begin
                 `uvm_fatal("KNOB", $sformatf("Valor invalido para +%s=%s", name, s))
             end
 
             v = tmp;
         end
+        anota(name, $sformatf("%0d", v), hay);
     endfunction
 
     // Leer parámetros booleanos
@@ -515,11 +566,13 @@ class uart_env_cfg extends uvm_object;
 
     // Lee una lista "a,b,c" en un arreglo (el número de valores debe coincidir)
     local function void knob_list(string name, ref int unsigned v[]);
-        string s, tok;
+        string s, tok, lista;
         int idx;
         int unsigned tmp;
+        bit hay;
 
-        if (get_str(name, s)) begin
+        hay = get_str(name, s);
+        if (hay) begin
             idx = 0;
             tok = "";
 
@@ -539,12 +592,18 @@ class uart_env_cfg extends uvm_object;
                 `uvm_fatal("KNOB", $sformatf("+%s necesita %0d valores, recibio %0d", name, v.size(), idx))
             end
         end
+
+        foreach (v[i]) lista = {lista, (i == 0) ? "" : ",", $sformatf("%0d", v[i])};
+        anota(name, lista, hay);
     endfunction
 
 
     // ============ Lectura de plusargs =============
     // ----- Único punto de lectura de plusargs -----
     function void parse_plusargs();
+        bit hay_known;
+
+        knob_log.delete();
         // ----- Overrun FIFOs -----
         knob_list ("UART_FIFO_OVR_W", stim_cfg.overrun_weights);
 
@@ -591,7 +650,15 @@ class uart_env_cfg extends uvm_object;
       
         // ----- Scoreboard -----
         knob_int("UART_SCB_MAX_PRINT", scb_max_print);
-        void'(get_str("UART_SCB_KNOWN", scb_known));
+        hay_known = get_str("UART_SCB_KNOWN", scb_known);
+        anota("UART_SCB_KNOWN", (scb_known == "") ? "(ninguno)" : scb_known, hay_known);
+    endfunction
+
+    // ===== Imprime todos los knobs con su valor y su origen =====
+    function void print_knobs();
+        string m = "\nKnobs de esta corrida (valor y origen)";
+        foreach (knob_log[i]) m = {m, "\n", knob_log[i]};
+        `uvm_info("KNOBS", m, UVM_NONE)
     endfunction
 endclass : uart_env_cfg
 
