@@ -125,6 +125,7 @@ class uart_env extends uvm_env;
       wb_agt.wb_agent_ap.connect(cov.wb_imp);
       serial_agt.serial_drv_ap.connect(cov.ser_drv_imp);
       serial_agt.serial_tx_ap.connect(cov.ser_tx_imp);
+      serial_agt.serial_rx_ap.connect(cov.ser_rx_imp);   // monitor de srx_pad_i
       mod_agt.mod_agent_ap.connect(cov.mod_imp);
     endfunction
   

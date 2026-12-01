@@ -83,7 +83,7 @@ run:
 	@echo "################ Resumen de $(LOG) ################"
 	@grep -h -o "PRUEBA [A-Z]*.*\*\*\*" $(LOG) || echo "SIN RESULTADO (revisar log)"
 	@grep -E "^UVM_(WARNING|ERROR|FATAL) +:" $(LOG) | tr -s ' ' | tr '\n' ' '; echo ""
-	@grep -A10 "Cobertura funcional de esta corrida" $(LOG) || true
+	@grep -A11 "Cobertura funcional de esta corrida" $(LOG) || true
 	@echo "Aserciones que fallaron: $$(grep -c 'A-WB-\|A-SER-\|A-MOD-\|A-INT-' $(LOG))"
 	@grep -h 'A-WB-\|A-SER-\|A-MOD-\|A-INT-' $(LOG) | cut -c1-110 | sort | uniq -c || true
 	@echo "Coberturas de aserciones (cover property):"

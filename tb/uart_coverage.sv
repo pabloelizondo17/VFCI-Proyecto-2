@@ -7,10 +7,15 @@
 //  Se conecta directo a los monitores y muestrea lo que pasa en el bus:
 //    - wb_agent_ap   : configuración, accesos a registros,
 //                      valores leídos de IIR, LSR, MSR y DBG2
-//    - serial_drv_ap : caracteres que entran por srx
+//    - serial_rx_ap  : caracteres que el monitor RX ve en srx
+//    - serial_drv_ap : desviación, separación y glitch de cada
+//                      carácter (el monitor no puede medirlos)
 //    - serial_tx_ap  : caracteres que salen por stx
 //    - mod_agent_ap  : cambios en los pines del módem
 // =======================================================
+
+// El scoreboard declara _wb, _ser_drv, _ser_tx y _mod; este solo lo usa la cobertura
+`uvm_analysis_imp_decl(_ser_rx)
 
 class uart_coverage extends uvm_component;
     `uvm_component_utils(uart_coverage)
@@ -18,6 +23,7 @@ class uart_coverage extends uvm_component;
     // ===== Puertos =====
     uvm_analysis_imp_wb      #(wb_item,         uart_coverage) wb_imp;
     uvm_analysis_imp_ser_drv #(serial_seq_item, uart_coverage) ser_drv_imp;
+    uvm_analysis_imp_ser_rx  #(serial_seq_item, uart_coverage) ser_rx_imp;
     uvm_analysis_imp_ser_tx  #(serial_seq_item, uart_coverage) ser_tx_imp;
     uvm_analysis_imp_mod     #(mod_seq_item,    uart_coverage) mod_imp;
 
@@ -97,12 +103,37 @@ class uart_coverage extends uvm_component;
           bins rd_dbg2 = {6'b1_0_0_001};}
     endgroup
 
-    // ----- Caracteres que entran por srx -----
+    // ----- Caracteres que entran por srx (monitor RX) -----
     // tipo: 0 normal, 1 paridad, 2 trama, 3 paridad y trama, 4 break
-    covergroup cg_rx with function sample(int unsigned nbits, int tipo, int dev, int unsigned gap, bit glitch, bit [2:0] par);
+    covergroup cg_rx with function sample(int unsigned nbits, int tipo, bit [2:0] par);
         option.per_instance = 1;
 
         cp_bits:   coverpoint nbits { bins b5 = {5}; bins b6 = {6}; bins b7 = {7}; bins b8 = {8}; }
+
+        cp_tipo:   coverpoint tipo { 
+          bins normal = {0}; bins paridad = {1}; bins trama = {2};
+          bins paridad_y_trama = {3}; bins brk = {4}; }
+
+        // par = LCR[5:3] = {SP, EP, PE} cuando entra el carácter
+        cp_par:    coverpoint par { 
+          bins sin_paridad = {3'b000, 3'b010, 3'b100, 3'b110};
+          bins impar       = {3'b001};
+          bins par         = {3'b011};
+          bins fija_1      = {3'b101};
+          bins fija_0      = {3'b111}; }
+
+        x_bits_tipo: cross cp_bits, cp_tipo;
+
+        // Error de paridad en cada modo de paridad (sin paridad no hay bit que corromper)
+        x_par_pe:    cross cp_par, cp_tipo { 
+          ignore_bins sin_par = binsof(cp_par.sin_paridad);
+          ignore_bins otros   = !binsof(cp_tipo.paridad); }
+    endgroup
+
+    // ----- Estímulo serial (driver): lo que el monitor RX no puede medir -----
+    // tipo: igual que en cg_rx, pero según lo que se inyectó
+    covergroup cg_rx_estim with function sample(int tipo, int dev, int unsigned gap, bit glitch);
+        option.per_instance = 1;
 
         cp_tipo:   coverpoint tipo { 
           bins normal = {0}; bins paridad = {1}; bins trama = {2};
@@ -118,21 +149,7 @@ class uart_coverage extends uvm_component;
         cp_gap:    coverpoint gap   { bins pegado = {0}; bins corto = {[1:2]}; bins largo = {[3:$]}; }
         cp_glitch: coverpoint glitch { bins con_glitch = {1}; }
 
-        // par = LCR[5:3] = {SP, EP, PE} cuando entra el carácter
-        cp_par:    coverpoint par { 
-          bins sin_paridad = {3'b000, 3'b010, 3'b100, 3'b110};
-          bins impar       = {3'b001};
-          bins par         = {3'b011};
-          bins fija_1      = {3'b101};
-          bins fija_0      = {3'b111}; }
-
-        x_bits_tipo: cross cp_bits, cp_tipo;
         x_tipo_gap:  cross cp_tipo, cp_gap;
-
-        // Error de paridad en cada modo de paridad (sin paridad no hay bit que corromper)
-        x_par_pe:    cross cp_par, cp_tipo { 
-          ignore_bins sin_par = binsof(cp_par.sin_paridad);
-          ignore_bins otros   = !binsof(cp_tipo.paridad); }
     endgroup
 
     // ----- Caracteres que salen por stx -----
@@ -232,12 +249,14 @@ class uart_coverage extends uvm_component;
 
         wb_imp = new("wb_imp", this);
         ser_drv_imp = new("ser_drv_imp", this);
+        ser_rx_imp = new("ser_rx_imp", this);
         ser_tx_imp = new("ser_tx_imp", this);
         mod_imp = new("mod_imp", this);
 
         cg_cfg = new();
         cg_regs = new();
         cg_rx = new();
+        cg_rx_estim = new();
         cg_tx = new();
         cg_lsr = new();
         cg_iir = new();
@@ -326,7 +345,23 @@ class uart_coverage extends uvm_component;
         end
     endfunction
 
-    // ----- Carácter que manda el driver por srx -----
+    // ----- Carácter que el monitor RX vio en srx -----
+    function void write_ser_rx(serial_seq_item t);
+        int tipo;
+        bit pe_err;
+
+        if (mcr[4] || dl == 0) return;        // en loopback o con DL = 0 el DUT no recibe srx
+
+        // Paridad recibida contra la que corresponde al dato (solo si hay paridad)
+        pe_err = lcr[3] && (t.parity_bit != env_cfg.serial_cfg.parity_of(t.data, t.data_bits, lcr[4], lcr[5]));
+
+        if (t.break_visto) tipo = 4;
+        else               tipo = (!t.stop_bit_ok ? 2 : 0) + (pe_err ? 1 : 0);
+
+        cg_rx.sample(t.data_bits, tipo, lcr[5:3]);
+    endfunction
+
+    // ----- Carácter que manda el driver por srx (solo lo que el monitor no mide) -----
     function void write_ser_drv(serial_seq_item t);
         int tipo;
         bit pe_ef = t.parity_err && lcr[3];   // sin paridad el error de paridad no existe
@@ -336,7 +371,7 @@ class uart_coverage extends uvm_component;
         if (t.is_break) tipo = 4;
         else            tipo = (t.frame_err ? 2 : 0) + (pe_ef ? 1 : 0);
 
-        cg_rx.sample(t.data_bits, tipo, t.baud_dev_pct, t.gap, t.glitch != GLITCH_NONE, lcr[5:3]);
+        cg_rx_estim.sample(tipo, t.baud_dev_pct, t.gap, t.glitch != GLITCH_NONE);
     endfunction
 
     // ----- Carácter que sale por stx -----
@@ -363,21 +398,24 @@ class uart_coverage extends uvm_component;
     // ===== Cobertura total: promedio de los covergroups =====
     function real total();
         return (cg_cfg.get_inst_coverage()  + cg_regs.get_inst_coverage() +
-                cg_rx.get_inst_coverage()   + cg_tx.get_inst_coverage()   +
+                cg_rx.get_inst_coverage()   + cg_rx_estim.get_inst_coverage() +
+                cg_tx.get_inst_coverage()   +
                 cg_lsr.get_inst_coverage()  + cg_iir.get_inst_coverage()  +
                 cg_msr.get_inst_coverage()  + cg_modem.get_inst_coverage() +
-                cg_fifo.get_inst_coverage()) / 9.0;
+                cg_fifo.get_inst_coverage()) / 10.0;
     endfunction
 
     // ===== Fase "report" de UVM =====
     function void report_phase(uvm_phase phase);
         `uvm_info("COV", $sformatf({"\nCobertura funcional de esta corrida",
-                  "\n  cg_cfg   %6.2f %%\n  cg_regs  %6.2f %%\n  cg_rx    %6.2f %%",
-                  "\n  cg_tx    %6.2f %%\n  cg_lsr   %6.2f %%\n  cg_iir   %6.2f %%",
-                  "\n  cg_msr   %6.2f %%\n  cg_modem %6.2f %%\n  cg_fifo  %6.2f %%",
-                  "\n  TOTAL    %6.2f %%"},
+                  "\n  cg_cfg      %6.2f %%\n  cg_regs     %6.2f %%\n  cg_rx       %6.2f %%",
+                  "\n  cg_rx_estim %6.2f %%",
+                  "\n  cg_tx       %6.2f %%\n  cg_lsr      %6.2f %%\n  cg_iir      %6.2f %%",
+                  "\n  cg_msr      %6.2f %%\n  cg_modem    %6.2f %%\n  cg_fifo     %6.2f %%",
+                  "\n  TOTAL       %6.2f %%"},
                   cg_cfg.get_inst_coverage(),  cg_regs.get_inst_coverage(),
-                  cg_rx.get_inst_coverage(),   cg_tx.get_inst_coverage(),
+                  cg_rx.get_inst_coverage(),   cg_rx_estim.get_inst_coverage(),
+                  cg_tx.get_inst_coverage(),
                   cg_lsr.get_inst_coverage(),  cg_iir.get_inst_coverage(),
                   cg_msr.get_inst_coverage(),  cg_modem.get_inst_coverage(),
                   cg_fifo.get_inst_coverage(), total()), UVM_NONE)
